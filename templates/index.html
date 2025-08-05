@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Blackbox Web Simulator</title>
+<style>
+body {
+    font-family: system-ui, Arial, sans-serif;
+    max-width: 1000px;
+    margin: 20px auto;
+    padding: 0 20px;
+    background-color: #f5f5f5;
+}
+
+h2 {
+    color: #333;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+fieldset {
+    margin: 20px 0;
+    padding: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+legend {
+    font-weight: bold;
+    color: #333;
+    padding: 0 10px;
+}
+
+label {
+    display: inline-block;
+    width: 120px;
+    font-weight: 500;
+    margin-right: 10px;
+    vertical-align: top;
+}
+
+input[type=text], input[type=number], select {
+    width: 180px;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    margin-bottom: 10px;
+}
+
+button {
+    padding: 8px 16px;
+    margin: 4px;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background-color: #0056b3;
+}
+
+small {
+    color: #666;
+    font-size: 12px;
+}
+
+pre {
+    background: #f6f8fa;
+    padding: 12px;
+    overflow: auto;
+    border-radius: 4px;
+    border: 1px solid #e1e4e8;
+}
+
+.form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin-bottom: 15px;
+    align-items: center;
+}
+
+.form-group {
+    display: flex;
+    align-items: center;
+    min-width: 300px;
+}
+
+.status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin: 10px 0;
+}
+
+.status-item {
+    padding: 8px;
+    background-color: #f8f9fa;
+    border-radius: 4px;
+    border-left: 3px solid #007bff;
+}
+
+.help-list {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.help-list li {
+    margin-bottom: 8px;
+    line-height: 1.4;
+}
+
+code {
+    background-color: #f1f3f4;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-family: 'Courier New', monospace;
+}
+</style>
+</head>
+<body>
+<h2>Blackbox Web Simulator</h2>
+
+<form method="post" action="/config">
+  <fieldset>
+    <legend>시리얼 설정</legend>
+    <div class="form-row">
+      <div class="form-group">
+        <label>포트</label>
+        <select name="port" id="port-select">
+          {% if port_info %}
+            {% for p in port_info %}
+              <option value="{{p.value}}" 
+                      {% if p.value==port %}selected{% endif %}
+                      {% if not p.available %}disabled{% endif %}
+                      {% if p.recommended %}data-recommended="true"{% endif %}>
+                {{p.display}}
+              </option>
+            {% endfor %}
+          {% else %}
+            {% for p in ports %}
+              <option value="{{p}}" {% if p==port %}selected{% endif %}>{{p}}</option>
+            {% endfor %}
+          {% endif %}
+        </select>
+      </div>
+      <div class="form-group">
+        <button type="button" id="scan-ports-btn" onclick="scanPorts()">🔍 포트 스캔</button>
+        <button type="button" id="auto-port-btn" onclick="autoSelectPort()">🔄 자동 선택</button>
+      </div>
+      <div class="form-group">
+        <label>보레이트</label>
+        <input type="number" name="baud" value="{{baud}}">
+      </div>
+    </div>
+    {% if recommended_port %}
+    <div class="form-row">
+      <div class="form-group">
+        <small style="color: #28a745;">💡 권장 포트: {{recommended_port}} (USB 시리얼 포트)</small>
+      </div>
+    </div>
+    {% endif %}
+    <div class="form-row">
+      <div class="form-group">
+        <label>Device ID</label>
+        <input type="number" name="device_id" value="{{device_id}}">
+      </div>
+      <div class="form-group">
+        <label>모드</label>
+        <select name="mode">
+          <option value="slave" {% if mode=='slave' %}selected{% endif %}>요청-응답(slave)</option>
+          <option value="push" {% if mode=='push' %}selected{% endif %}>주기송신(push)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>푸시 주기(s)</label>
+        <input type="text" name="push_interval" value="{{push_interval}}">
+      </div>
+      <div class="form-group">
+        <label>타임아웃(s)</label>
+        <input type="text" name="timeout" value="{{timeout}}">
+      </div>
+    </div>
+    <button type="submit">설정 저장</button>
+  </fieldset>
+</form>
+
+<form method="post" action="/values">
+  <fieldset>
+    <legend>데이터 값(저장 후 즉시 사용)</legend>
+    <div class="form-row">
+      <div class="form-group">
+        <label>latitude</label>
+        <input name="latitude" type="text" value="{{state.latitude}}">
+      </div>
+      <div class="form-group">
+        <label>longitude</label>
+        <input name="longitude" type="text" value="{{state.longitude}}">
+      </div>
+      <div class="form-group">
+        <label>speed</label>
+        <input name="speed" type="text" value="{{state.speed}}">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>roll</label>
+        <input name="roll" type="text" value="{{state.roll}}">
+      </div>
+      <div class="form-group">
+        <label>pitch</label>
+        <input name="pitch" type="text" value="{{state.pitch}}">
+      </div>
+      <div class="form-group">
+        <label>temperature</label>
+        <input name="temperature" type="text" value="{{state.temperature}}">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>humidity</label>
+        <input name="humidity" type="number" value="{{state.humidity}}">
+      </div>
+      <div class="form-group">
+        <label>smoke</label>
+        <input name="smoke" type="number" value="{{state.smoke}}">
+      </div>
+      <div class="form-group">
+        <label>tvoc</label>
+        <input name="tvoc" type="number" value="{{state.tvoc}}">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>status</label>
+        <input name="status" type="number" value="{{state.status}}">
+      </div>
+      <div class="form-group">
+        <label>net_opt</label>
+        <input name="net_opt" type="number" value="{{state.net_opt}}">
+      </div>
+      <div class="form-group">
+        <label>battery</label>
+        <input name="battery" type="text" value="{{state.battery}}">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>spareA</label>
+        <input name="spareA" type="text" value="{{state.spareA}}">
+      </div>
+      <div class="form-group">
+        <label>spareB</label>
+        <input name="spareB" type="text" value="{{state.spareB}}">
+      </div>
+      <div class="form-group">
+        <label>spareC</label>
+        <input name="spareC" type="text" value="{{state.spareC}}">
+      </div>
+    </div>
+    <button type="submit">값 저장</button>
+  </fieldset>
+</form>
+
+<form method="post" action="/control">
+  <fieldset>
+    <legend>제어</legend>
+    <button name="action" value="restart" type="submit">스레드 재시작</button>
+    <small>포트/모드 변경 후 필요시 재시작</small>
+  </fieldset>
+</form>
+
+<fieldset>
+  <legend>상태</legend>
+  <div class="status-grid">
+    <div class="status-item">
+      <strong>running:</strong> <b>{{running}}</b>
+    </div>
+    <div class="status-item">
+      <strong>last_rx:</strong> {{last_rx}}
+    </div>
+    <div class="status-item">
+      <strong>last_tx:</strong> {{last_tx}}
+    </div>
+    <div class="status-item">
+      <strong>포트 목록:</strong> {{ports}}
+    </div>
+    {% if available_ports %}
+    <div class="status-item">
+      <strong>사용 가능:</strong> {{available_ports|length}}개 포트
+    </div>
+    {% endif %}
+  </div>
+  <div style="margin-top: 15px;">
+    <a href="/status" target="_blank" style="color: #007bff; text-decoration: none;">📊 /status (JSON)</a>
+  </div>
+</fieldset>
+
+<fieldset>
+  <legend>도움말</legend>
+  <ul class="help-list">
+    <li>모드가 <b>slave</b>면, 엣지에서 요청 프레임을 보내야 응답합니다.</li>
+    <li>모드가 <b>push</b>면, 요청 없이 주기적으로 프레임을 보냅니다.</li>
+    <li>포트 권한 문제시 호스트에서 <code>sudo chmod a+rw /dev/ttyUSB0</code> 등으로 임시 확인.</li>
+    <li><b>🔍 포트 스캔</b>으로 새로운 포트를 감지하고, <b>🔄 자동 선택</b>으로 최적의 포트를 자동 선택할 수 있습니다.</li>
+  </ul>
+</fieldset>
+
+<script>
+async function scanPorts() {
+    const btn = document.getElementById('scan-ports-btn');
+    const originalText = btn.textContent;
+    
+    btn.textContent = '🔄 스캔 중...';
+    btn.disabled = true;
+    
+    try {
+        const response = await fetch('/scan-ports', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // 포트 셀렉트 박스 업데이트
+            const select = document.getElementById('port-select');
+            const currentValue = select.value;
+            
+            // 기존 옵션 제거
+            select.innerHTML = '';
+            
+            // 새로운 옵션 추가
+            data.ports.forEach(port => {
+                const option = document.createElement('option');
+                option.value = port.value;
+                option.textContent = port.display;
+                option.disabled = !port.available;
+                if (port.recommended) {
+                    option.setAttribute('data-recommended', 'true');
+                }
+                if (port.value === currentValue) {
+                    option.selected = true;
+                }
+                select.appendChild(option);
+            });
+            
+            // 결과 메시지 표시
+            showMessage(`✅ ${data.available_count}개의 사용 가능한 포트를 발견했습니다.`, 'success');
+            
+            if (data.recommended_port) {
+                showMessage(`💡 권장 포트: ${data.recommended_port}`, 'info');
+            }
+        } else {
+            showMessage('❌ 포트 스캔 실패', 'error');
+        }
+    } catch (error) {
+        console.error('Error scanning ports:', error);
+        showMessage('❌ 포트 스캔 중 오류 발생', 'error');
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+async function autoSelectPort() {
+    const btn = document.getElementById('auto-port-btn');
+    const originalText = btn.textContent;
+    
+    btn.textContent = '🔄 선택 중...';
+    btn.disabled = true;
+    
+    try {
+        const response = await fetch('/auto-select-port', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // 포트 셀렉트 박스에서 선택된 포트로 변경
+            const select = document.getElementById('port-select');
+            select.value = data.selected_port;
+            
+            showMessage(`✅ ${data.message}`, 'success');
+        } else {
+            showMessage(`❌ ${data.message}`, 'error');
+        }
+    } catch (error) {
+        console.error('Error auto-selecting port:', error);
+        showMessage('❌ 자동 포트 선택 중 오류 발생', 'error');
+    } finally {
+        btn.textContent = originalText;
+        btn.disabled = false;
+    }
+}
+
+function showMessage(message, type = 'info') {
+    // 기존 메시지 제거
+    const existingMessage = document.querySelector('.temp-message');
+    if (existingMessage) {
+        existingMessage.remove();
+    }
+    
+    // 새 메시지 생성
+    const messageDiv = document.createElement('div');
+    messageDiv.className = 'temp-message';
+    messageDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 12px 20px;
+        border-radius: 6px;
+        color: white;
+        font-weight: 500;
+        z-index: 1000;
+        max-width: 400px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+    `;
+    
+    // 타입별 색상 설정
+    const colors = {
+        success: '#28a745',
+        error: '#dc3545',
+        info: '#007bff',
+        warning: '#ffc107'
+    };
+    
+    messageDiv.style.backgroundColor = colors[type] || colors.info;
+    messageDiv.textContent = message;
+    
+    document.body.appendChild(messageDiv);
+    
+    // 3초 후 자동 제거
+    setTimeout(() => {
+        if (messageDiv.parentNode) {
+            messageDiv.style.opacity = '0';
+            messageDiv.style.transform = 'translateX(100%)';
+            setTimeout(() => {
+                if (messageDiv.parentNode) {
+                    messageDiv.remove();
+                }
+            }, 300);
+        }
+    }, 3000);
+}
+
+// 페이지 로드 시 권장 포트가 있으면 하이라이트
+document.addEventListener('DOMContentLoaded', function() {
+    const select = document.getElementById('port-select');
+    const recommendedOption = select.querySelector('[data-recommended="true"]');
+    
+    if (recommendedOption && !select.value) {
+        recommendedOption.style.backgroundColor = '#e7f3ff';
+        recommendedOption.style.fontWeight = 'bold';
+    }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,11 @@
+services:
+  bb-websim:
+    build: .
+    container_name: bb-websim
+    ports:
+      - "8080:8080"
+    devices:
+      - /dev/ttyS0:/dev/ttyS0   # 시리얼 포트
+    environment:
+      - FLASK_ENV=production
+    restart: unless-stopped
